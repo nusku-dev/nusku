@@ -6,6 +6,7 @@ const target = @import("../target/target.zig");
 const Region = target.Region;
 const binary_file = @import("binary.zig");
 const kernel_symbols = @import("kernel_symbols.zig");
+const kernel_cache = @import("kernel_cache.zig");
 const KernelIdentity = target.KernelIdentity;
 const Transfer = @import("transfer.zig").Transfer;
 const log = @import("../log.zig").agent;
@@ -86,6 +87,7 @@ pub const Symbols = struct {
     current_is_kernel: bool,
     kernel_id: [kernel_symbols.id_bytes_max]u8,
     kernel_id_len: usize,
+    kernel_cached: bool = false,
 
     stopping: bool,
     asked: ?enum { region, kernel },
@@ -342,6 +344,13 @@ pub const Symbols = struct {
     fn kernel_start(symbols: *Symbols) void {
         _ = symbols.kernel_arena.reset(.free_all);
         const arena = symbols.kernel_arena.allocator();
+        var dir_buffer: [4096]u8 = undefined;
+        if (symbols.kernel_id) if (kernel_cache.dir_default(&dir_buffer)) |dir| {
+            const id = symbols.kernel_id[0..symbols.kernel_id_len];
+            if (kernel_cache.load(arena, dir, id)) |names| {
+                return symbols.kernel_send(&names, "cache");
+            }
+        };
         const started = kernel_symbols.Background.start(arena, symbols.kernel.text_address.?);
         symbols.kernel_reading = (started catch null) orelse {
             log.debug("kernel symbols not sent: kallsyms cannot be read", .{});
@@ -395,6 +404,24 @@ pub const Symbols = struct {
             return;
         log.debug("kernel symbols read", .{
             .release = symbols.kernel.release,
+            .symbols = names.count,
+            .names_kib = names.strtab.len / 1024,
+        });
+        symbols.current = Transfer.init(binary);
+        symbols.current_is_kernel = true;
+    }
+
+    fn kernel_send(
+        symbols: *Symbols,
+        names: *const kernel_symbols.Symbols,
+        source: []const u8,
+    ) void {
+        const id = symbols.kernel_id[0..symbols.kernel_id_len];
+        const binary = binary_file.kernel_binary(symbols.kernel_arena.allocator(), id, names) catch
+            return;
+        log.debug("kernel symbols read", .{
+            .release = symbols.kernel.release,
+            .source = source,
             .symbols = names.count,
             .names_kib = names.strtab.len / 1024,
         });
@@ -468,6 +495,7 @@ const testing = std.testing;
 test {
     _ = binary_file;
     _ = kernel_symbols;
+    _ = kernel_cache;
     _ = @import("transfer.zig");
     _ = @import("vdso_symbols.zig");
     _ = @import("debug_file.zig");

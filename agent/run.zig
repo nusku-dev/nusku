@@ -52,6 +52,7 @@ const Layers = struct {
         errdefer layers.metrics.deinit(gpa);
         const binaries = options.binaries;
         try layers.symbols.init(gpa, binaries, target.pid, target.vdso_image(), target.kernel);
+        layers.symbols.kernel_cached = true;
         return layers;
     }
 
