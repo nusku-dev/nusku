@@ -132,7 +132,7 @@ export function RunPage({ id }: { id: number }) {
         </div>
         {runs.length > 1 && (
           <Select
-            value=""
+            value={null}
             onValueChange={(other) => {
               if (!other) return;
               const ids = [Number(other), id].sort((x, y) => x - y);
