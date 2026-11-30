@@ -33,7 +33,7 @@
     // internet connectivity.
     .dependencies = .{
         .zig_webui = .{
-            .url = "https://github.com/webui-dev/zig-webui/archive/main.tar.gz",
+            .url = "https://github.com/webui-dev/zig-webui/archive/e89087c3e9846d73c4d71865140d8a8ab64082b5.tar.gz",
             .hash = "zig_webui-2.5.1-M4z7zWPVAQA4GRBq-uS_aPAoxjFsR0hbpszpshwGX1Tf",
         },
         .libbpf = .{
