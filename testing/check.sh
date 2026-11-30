@@ -15,12 +15,20 @@
 #   kernel_named >95        of those, the share whose kernel frames have names
 #   go_switch <5            at most 5% of the samples stop where Go switches to its system stack
 #                           (counted apart from "complete": a known limit, not a lost stack)
+#   cpus  3                 the app needs 3 CPUs to run as designed: with fewer, its threads
+#                           compete, and every check is skipped (said so, not failed)
 
 set -eu
 
 folded=$1
 expect=$2
 seconds=${3:-0}
+
+needed=$(awk '$1 == "cpus" { print $2 }' "$expect")
+if [ -n "$needed" ] && [ "$(nproc)" -lt "$needed" ]; then
+  echo "  skip  needs $needed CPUs to run as designed; this machine has $(nproc)"
+  exit 0
+fi
 
 awk -v expect="$expect" -v seconds="$seconds" '
 FNR == NR {
@@ -90,6 +98,7 @@ function result(ok, what, got, expected) {
     sub(/#.*/, "")
     if (NF == 0) next
     kind = $1
+    if (kind == "cpus") next
 
     if (kind == "samples") {
         result(within(samples, $2, 0), "samples", samples + 0, $2)

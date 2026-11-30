@@ -1,3 +1,4 @@
+cpus  3                          # 2.5 busy cores: with 2,the threads compete for them
 rate  247.5 6                    # 2.5 busy cores at 99 Hz
 complete >95
 total spin_main  40

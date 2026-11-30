@@ -17,7 +17,7 @@ fn now_ns() u64 {
 noinline fn hot_leaf(until_ns: u64) u64 {
     var x: u64 = 1;
     while (now_ns() < until_ns) {
-        for (0..4096) |_| x = x *% 6364136223846793005 +% 1442695040888963407;
+        for (0..65536) |_| x = x *% 6364136223846793005 +% 1442695040888963407;
     }
     return x;
 }

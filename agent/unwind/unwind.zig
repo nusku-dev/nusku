@@ -295,7 +295,7 @@ test "this process: the registry finds the table row of one of our own functions
     try testing.expectEqualSlices(u8, std.mem.asBytes(&entry), std.mem.asBytes(&again));
 }
 
-test "this process: the vDSO gets a table, with a row for nearly every byte of its code" {
+test "this process: the vDSO gets a table, with a row wherever its CFI describes code" {
     var own = try target.Target.init(testing.allocator, os.process.current_pid());
     defer own.deinit(testing.allocator);
     const regions = own.regions;
@@ -317,15 +317,76 @@ test "this process: the vDSO gets a table, with a row for nearly every byte of i
     try testing.expect(mapping.module != wire.module_none);
 
     const shared_elf = @import("shared").elf;
-    const text = (try shared_elf.find(image.bytes, ".text")) orelse
+    const section = (try shared_elf.find(image.bytes, ".eh_frame")) orelse
         return error.TestUnexpectedResult;
-    var covered: u64 = 0;
-    var address = region.start + text.vaddr;
-    while (address < region.start + text.vaddr + text.size) : (address += 1) {
-        if (registry.set.find(mapping.module, address -% mapping.bias) != null) covered += 1;
+    const bytes = shared_elf.bytes_of(image.bytes, section) orelse
+        return error.TestUnexpectedResult;
+    const described = elf.eh_frame.EhFrame{ .bytes = bytes, .vaddr = section.vaddr };
+    var fdes = described.iterator();
+    var bytes_described: u64 = 0;
+    var bytes_covered: u64 = 0;
+    while (try fdes.next()) |fde| {
+        var address = fde.pc_begin;
+        while (address < fde.pc_end) : (address += 1) {
+            bytes_described += 1;
+            const found = registry.set.find(mapping.module, region.start + address -% mapping.bias);
+            if (found != null) bytes_covered += 1;
+        }
     }
-    try testing.expect(covered * 10 >= text.size * 9);
+
+    try testing.expect(bytes_described > 0);
+    try testing.expect(bytes_covered * 100 >= bytes_described * 99);
+
+    const clocks = [_][]const u8{ "__vdso_clock_gettime", "__vdso_gettimeofday", "__vdso_time" };
+    var found: usize = 0;
+    var symbols = try VdsoFunctions.init(image.bytes);
+    while (symbols.next()) |function| {
+        for (clocks) |clock| {
+            if (!std.mem.eql(u8, function.name, clock)) continue;
+            found += 1;
+            var address = region.start + function.address;
+            while (address < region.start + function.address + function.size) : (address += 1) {
+                const row = registry.set.find(mapping.module, address -% mapping.bias);
+                try testing.expect(row != null);
+            }
+        }
+    }
+    try testing.expect(found >= 2);
 }
+
+const VdsoFunctions = struct {
+    symtab: []const u8,
+    strtab: []const u8,
+    index: usize = 0,
+
+    const Function = struct { name: []const u8, address: u64, size: u64 };
+    const sym_bytes = 24;
+    const stt_func = 2;
+
+    fn init(image: []const u8) !VdsoFunctions {
+        const shared_elf = @import("shared").elf;
+        const dynsym = (try shared_elf.find(image, ".dynsym")) orelse return error.NoSymbols;
+        const dynstr = (try shared_elf.find(image, ".dynstr")) orelse return error.NoSymbols;
+        return .{
+            .symtab = shared_elf.bytes_of(image, dynsym) orelse return error.NoSymbols,
+            .strtab = shared_elf.bytes_of(image, dynstr) orelse return error.NoSymbols,
+        };
+    }
+
+    fn next(symbols: *VdsoFunctions) ?Function {
+        while ((symbols.index + 1) * sym_bytes <= symbols.symtab.len) {
+            const sym = symbols.symtab[symbols.index * sym_bytes ..][0..sym_bytes];
+            symbols.index += 1;
+            const name_at = std.mem.readInt(u32, sym[0..4], .little);
+            const size = std.mem.readInt(u64, sym[16..24], .little);
+            if (sym[4] & 0xf != stt_func or size == 0 or name_at >= symbols.strtab.len) continue;
+            const name = std.mem.sliceTo(symbols.strtab[name_at..], 0);
+            const address = std.mem.readInt(u64, sym[8..16], .little);
+            return .{ .name = name, .address = address, .size = size };
+        }
+        return null;
+    }
+};
 
 test "a [vdso] of another size is not this agent's, and gets no table" {
     var own = try target.Target.init(testing.allocator, os.process.current_pid());
