@@ -6,7 +6,7 @@ const libelf_dir = "third_party/libelf";
 pub const Options = struct {
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-    test_step: *std.Build.Step,
+    test_step: ?*std.Build.Step,
     log: *std.Build.Module,
 };
 
@@ -19,11 +19,13 @@ pub fn add(b: *std.Build, options: Options) *std.Build.Module {
     });
     module.addImport("log", options.log);
     add_c_libraries(b, module, options);
-    add_kernel_program(b, module, "cpu", "agent/metrics/kernel/cpu.bpf.zig");
-    add_kernel_program(b, module, "probe", "agent/metrics/kernel/probe.bpf.zig");
-    add_kernel_program(b, module, "loader_testing", "agent/metrics/kernel/loader_testing.bpf.zig");
+    const install = options.test_step != null;
+    add_kernel_program(b, module, "cpu", "agent/metrics/kernel/cpu.bpf.zig", install);
+    add_kernel_program(b, module, "probe", "agent/metrics/kernel/probe.bpf.zig", install);
+    const testing_program = "agent/metrics/kernel/loader_testing.bpf.zig";
+    add_kernel_program(b, module, "loader_testing", testing_program, install);
 
-    add_tests(b, module, options.test_step);
+    if (options.test_step) |step| add_tests(b, module, step);
     return module;
 }
 
@@ -33,6 +35,7 @@ fn add_kernel_program(
     module: *std.Build.Module,
     name: []const u8,
     source: []const u8,
+    install: bool,
 ) void {
     const object = b.addObject(.{
         .name = name,
@@ -49,6 +52,7 @@ fn add_kernel_program(
     module.addImport(b.fmt("{s}_bpf", .{name}), b.createModule(.{
         .root_source_file = object.getEmittedBin(),
     }));
+    if (!install) return;
     const installed = b.addInstallFile(object.getEmittedBin(), b.fmt("bpf/{s}.bpf.o", .{name}));
     b.getInstallStep().dependOn(&installed.step);
 }

@@ -9,6 +9,7 @@ const Store = client.store.StoreRuns;
 
 var store: Store = undefined;
 var is_store_init = false;
+var owner_arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
 
 const Save = struct {
     job: u64,
@@ -28,7 +29,8 @@ const Live = *client.Session;
 const Arena = std.mem.Allocator;
 
 pub fn init() !void {
-    try store.init(std.heap.smp_allocator, null, null);
+    const owner = client.store.sudo_owner(owner_arena.allocator());
+    try store.init(std.heap.smp_allocator, null, owner);
     is_store_init = true;
 }
 
@@ -36,6 +38,7 @@ pub fn deinit() void {
     if (is_store_init) {
         store.deinit(std.heap.smp_allocator);
         is_store_init = false;
+        _ = owner_arena.reset(.free_all);
         store = undefined;
     }
 }

@@ -345,7 +345,7 @@ pub const Symbols = struct {
         _ = symbols.kernel_arena.reset(.free_all);
         const arena = symbols.kernel_arena.allocator();
         var dir_buffer: [4096]u8 = undefined;
-        if (symbols.kernel_id) if (kernel_cache.dir_default(&dir_buffer)) |dir| {
+        if (symbols.kernel_cached) if (kernel_cache.dir_default(&dir_buffer)) |dir| {
             const id = symbols.kernel_id[0..symbols.kernel_id_len];
             if (kernel_cache.load(arena, dir, id)) |names| {
                 return symbols.kernel_send(&names, "cache");

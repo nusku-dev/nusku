@@ -17,7 +17,7 @@ const modules_bytes_max = 256 * 1024;
 const path_bytes_max = 4096;
 
 /// $XDG_CACHE_HOME/nusku, else ~/.cache/nusku; null when neither is known.
-pub fn dir_default(buffer: *[file_bytes_max]u8) ?[]const u8 {
+pub fn dir_default(buffer: *[path_bytes_max]u8) ?[]const u8 {
     if (env("XDG_CACHE_HOME")) |base| {
         return std.fmt.bufPrint(buffer, "{s}/nusku", .{base}) catch null;
     }

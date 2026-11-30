@@ -352,7 +352,7 @@ function cliCommand(
   args: string,
   keep: boolean,
 ): string {
-  const parts = [`sudo nusku prof ${target}`];
+  const parts = [`sudo nusku-cli prof ${target}`];
   if (chosen.join(",") !== "cpu") parts.push(`--metrics ${chosen.join(",")}`);
   if (interval !== "1000") parts.push(`--interval ${interval}`);
   if (duration !== "0") parts.push(`--duration ${duration}`);

@@ -6,7 +6,7 @@
 #   make DURATION=10 check
 #   make clean
 
-NUSKU    := ../zig-out/bin/nusku
+NUSKU    := ../zig-out/bin/nusku-cli
 OUT      := out
 DURATION ?= 5
 SUDO     ?= sudo
@@ -20,7 +20,7 @@ all: build
 build: nusku apps
 
 nusku:
-	cd .. && zig build -Doptimize=ReleaseSafe
+	cd .. && zig build -Doptimize=ReleaseSafe -Dapp=false
 
 apps: $(addprefix $(OUT)/,$(addsuffix -app,$(APPS)))
 

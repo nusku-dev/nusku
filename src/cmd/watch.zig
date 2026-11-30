@@ -86,7 +86,7 @@ fn run(ctx: *cli.Context) anyerror!void {
     };
 
     const w = ctx.stdout;
-    try w.writeAll("nusku watch: type help for the commands, quit to end.\n");
+    try w.writeAll("nusku-cli watch: type help for the commands, quit to end.\n");
     while (true) {
         try w.writeAll("nusku> ");
         try w.flush();

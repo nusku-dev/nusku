@@ -17,7 +17,7 @@ const flags: []const cli.Flag = &.{
 };
 
 pub const root: cli.Command = .{
-    .name = "nusku",
+    .name = "nusku-cli",
     .short = "A continuous profiling system for Linux, built in Zig, with eBPF doing the watching",
     .long =
     \\Nusku is a continuous profiling system for Linux. It watches a running process

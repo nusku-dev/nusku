@@ -17,7 +17,7 @@ pub const cmd: cli.Command = .{
     \\slowest), and a histogram of the times. Nothing in the program changes, and it
     \\need not be rebuilt.
     \\
-    \\The function is named as `nusku prof` names it. --module picks the file when
+    \\The function is named as `nusku-cli prof` names it. --module picks the file when
     \\the name is in more than one (by path or file name). An inlined function has no
     \\call to probe, and Go programs are refused: their runtime moves stacks, which
     \\breaks return probes.
@@ -169,7 +169,7 @@ fn settings_read(ctx: *cli.Context) error{InvalidUsage}!Settings {
 fn hint(err: anyerror) []const u8 {
     return switch (err) {
         error.FunctionNotFound => "no such function in the process: it may be inlined " ++
-            "(no call to probe), or named differently (use the names nusku prof shows)",
+            "(no call to probe), or named differently (use the names nusku-cli prof shows)",
         error.FunctionAmbiguous => "the name is in more than one file: pick one with --module",
         error.GoProgram => "Go programs cannot take return probes: their runtime moves stacks",
         error.PermissionDenied => "function probes need root or CAP_SYS_ADMIN: " ++

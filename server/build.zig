@@ -5,7 +5,7 @@ const std = @import("std");
 pub const Options = struct {
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-    test_step: *std.Build.Step,
+    test_step: ?*std.Build.Step,
     log: *std.Build.Module,
     agent: *std.Build.Module,
 };
@@ -20,7 +20,7 @@ pub fn add(b: *std.Build, options: Options) *std.Build.Module {
     module.addImport("log", options.log);
     module.addImport("agent", options.agent);
 
-    add_tests(b, module, options.test_step);
+    if (options.test_step) |step| add_tests(b, module, step);
     return module;
 }
 
