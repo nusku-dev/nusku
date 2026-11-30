@@ -499,6 +499,7 @@ test {
     _ = @import("transfer.zig");
     _ = @import("vdso_symbols.zig");
     _ = @import("debug_file.zig");
+    _ = @import("plt_symbols.zig");
 }
 const os = @import("../os/os.zig");
 const process = @import("../os/os.zig").process;

@@ -8,6 +8,8 @@ pub const Section = enum {
     strtab,
     dynsym,
     dynstr,
+    plt_symtab,
+    plt_strtab,
     debug_info,
     debug_abbrev,
     debug_line,

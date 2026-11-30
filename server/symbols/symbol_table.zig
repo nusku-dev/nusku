@@ -22,8 +22,12 @@ pub const Input = struct {
     strtab: []const u8 = &.{},
     dynsym: []const u8 = &.{},
     dynstr: []const u8 = &.{},
+    plt_symtab: []const u8 = &.{},
+    plt_strtab: []const u8 = &.{},
     dwarf: ?dwarf.Sections = null,
 };
+
+const Source = struct { syms: []const u8, strs: []const u8 };
 
 pub const Location = dwarf.Location;
 pub const depth_max = dwarf.depth_max;
@@ -48,19 +52,24 @@ pub const SymbolTable = struct {
     debug: ?dwarf.DebugInfo = null,
 
     pub fn init(gpa: std.mem.Allocator, input: Input) Error!SymbolTable {
-        const syms, const strs = if (input.symtab.len > 0)
-            .{ input.symtab, input.strtab }
-        else
-            .{ input.dynsym, input.dynstr };
-        const symbols_count = syms.len / sym_bytes;
+        var own: Source = .{ .syms = input.dynsym, .strs = input.dynstr };
+
+        if (input.symtab.len > 0) {
+            own.syms = input.symtab;
+            own.strs = input.strtab;
+        }
+
+        const ptl_source = Source{ .syms = input.plt_symtab, .strs = input.plt_strtab };
+
+        const sources = [_]Source{ own, ptl_source };
 
         var count: usize = 0;
         var names_total: usize = 0;
-        for (0..symbols_count) |index| {
-            const raw = sym_read(input.segments, syms, strs, index) orelse continue;
+        for (sources) |source| for (0..source.syms.len / sym_bytes) |index| {
+            const raw = sym_read(input.segments, source.syms, source.strs, index) orelse continue;
             count += 1;
             names_total += raw.name.len + 1;
-        }
+        };
         if (names_total > std.math.maxInt(u32)) return error.TooLarge;
 
         const entries = try gpa.alloc(Entry, count);
@@ -70,8 +79,8 @@ pub const SymbolTable = struct {
 
         var filled: usize = 0;
         var names_at: usize = 0;
-        for (0..symbols_count) |index| {
-            const raw = sym_read(input.segments, syms, strs, index) orelse continue;
+        for (sources) |source| for (0..source.syms.len / sym_bytes) |index| {
+            const raw = sym_read(input.segments, source.syms, source.strs, index) orelse continue;
             @memcpy(names[names_at..][0..raw.name.len], raw.name);
             names[names_at + raw.name.len] = 0;
             entries[filled] = .{
@@ -82,7 +91,7 @@ pub const SymbolTable = struct {
             };
             filled += 1;
             names_at += raw.name.len + 1;
-        }
+        };
         assert(filled == count and names_at == names_total);
         std.mem.sortUnstable(Entry, entries, @as([]const u8, names), entry_less);
         const kept = aliases_drop(entries);
@@ -176,7 +185,10 @@ fn sym_read(segments: []const elf.Segment, syms: []const u8, strs: []const u8, i
     if (name_at >= strs.len) return null;
     const rest = strs[name_at..];
     const length = std.mem.indexOfScalar(u8, rest, 0) orelse return null;
-    const unversioned = std.mem.indexOfScalar(u8, rest[0..length], '@') orelse length;
+    // `memcpy@@GLIBC_2.14` is memcpy; `strcmp@plt` is the stub, not strcmp, and keeps its name.
+    const plt = std.mem.endsWith(u8, rest[0..length], "@plt");
+    const version_at = std.mem.indexOfScalar(u8, rest[0..length], '@') orelse length;
+    const unversioned = if (plt) length else version_at;
     if (unversioned == 0) return null;
     return .{
         .name = rest[0..@min(unversioned, name_bytes_max)],
@@ -447,4 +459,30 @@ test "the table fuzz body on random inputs (until --fuzz works in this Zig)" {
         var smith: testing.Smith = .{ .in = input[0..length] };
         try table_fuzz({}, &smith);
     }
+}
+
+test "a PLT stub is named name@plt, and a function before it with no size ends where it starts" {
+    const strs = "\x00_init\x00main\x00memcpy@@GLIBC_2.14\x00";
+    var syms: [3 * sym_bytes]u8 = @splat(0);
+    sym_write(&syms, 0, 1, 0x12, 1, 0x401000, 0);
+    sym_write(&syms, 1, 7, 0x12, 1, 0x401100, 0x40);
+    sym_write(&syms, 2, 12, 0x12, 1, 0x401200, 0x10);
+    const plt_strs = "\x00strcmp@plt\x00";
+    var plt_syms: [2 * sym_bytes]u8 = @splat(0);
+    sym_write(&plt_syms, 1, 1, 0x02, 1, 0x401020, 0x10);
+
+    var table = try SymbolTable.init(testing.allocator, .{
+        .segments = &segments_test,
+        .symtab = &syms,
+        .strtab = strs,
+        .plt_symtab = &plt_syms,
+        .plt_strtab = plt_strs,
+    });
+    defer table.deinit(testing.allocator);
+
+    try testing.expectEqualStrings("_init", table.lookup(0x1005).?.name);
+    try testing.expectEqualStrings("strcmp@plt", table.lookup(0x1025).?.name);
+    try testing.expectEqual(@as(?Hit, null), table.lookup(0x1030));
+    try testing.expectEqualStrings("main", table.lookup(0x1110).?.name);
+    try testing.expectEqualStrings("memcpy", table.lookup(0x1200).?.name);
 }

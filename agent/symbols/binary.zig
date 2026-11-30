@@ -9,11 +9,13 @@ const elf_file = @import("../elf/elf.zig").file;
 const vdso_symbols = @import("vdso_symbols.zig");
 const kernel_symbols = @import("kernel_symbols.zig");
 const debug_file = @import("debug_file.zig");
+const plt_symbols = @import("plt_symbols.zig");
 
 const elf = shared.elf;
 const File = shared.File;
 
 const segments_max = 16;
+const plt_read_max = 32 * 1024 * 1024;
 
 const stream = shared.protocol.binary;
 pub const Section = stream.Section;
@@ -27,6 +29,7 @@ pub const Binary = struct {
         file: File,
         memory: std.EnumArray(Section, []const u8),
     },
+    plt: plt_symbols.Symbols = .{},
     debug: ?File = null,
     from_debug: std.EnumSet(Section) = .initEmpty(),
 
@@ -51,6 +54,15 @@ pub const Binary = struct {
         if (offset >= size) return buffer[0..0];
 
         const wanted: usize = @intCast(@min(buffer.len, size - offset));
+        const made: ?[]const u8 = switch (section) {
+            .plt_symtab => binary.plt.symtab,
+            .plt_strtab => binary.plt.strtab,
+            else => null,
+        };
+        if (made) |bytes| {
+            @memcpy(buffer[0..wanted], bytes[@intCast(offset)..][0..wanted]);
+            return buffer[0..wanted];
+        }
         if (binary.from_debug.contains(section)) {
             const start = binary.starts.get(section) + offset;
             const got = try binary.debug.?.read_at(buffer[0..wanted], start);
@@ -89,7 +101,11 @@ pub fn open(
     var file = try target.file_open(pid, region, prefix);
     errdefer file.deinit();
 
-    var loaded = try elf_file.load(&file, &.{}, 0);
+    var loaded = elf_file.load(&file, &plt_symbols.sections, plt_read_max) catch |err|
+        switch (err) {
+            error.TooLarge => try elf_file.load(&file, &.{}, 0),
+            else => return err,
+        };
     defer loaded.deinit();
     const layout = try layout_read(arena, id, region.path, loaded.bytes);
     var binary = Binary{ .header = layout.header, .starts = layout.starts, .origin = .{ .file = file } };
