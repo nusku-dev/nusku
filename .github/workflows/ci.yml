@@ -1,0 +1,97 @@
+# Builds the three programs and runs every test, the ones that need root too: GitHub's
+# Ubuntu runners have passwordless sudo and a kernel with BTF, so eBPF runs there.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    name: UI (lint, types)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+
+  test:
+    name: Build and test (root)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+
+      - name: Machine
+        run: |
+          uname -a
+          nproc
+          ls -la /sys/kernel/btf/vmlinux
+          cat /proc/sys/kernel/perf_event_paranoid
+
+      - name: Format
+        run: zig fmt --check build.zig agent server shared client cli logger src app/src
+
+      - name: Build nusku-cli, nusku-app and nusku-web
+        run: |
+          zig build --summary all
+          ls -la zig-out/bin
+          file zig-out/bin/nusku-cli zig-out/bin/nusku-app zig-out/bin/nusku-web
+
+      - name: Tests (no root)
+        run: zig build test --summary all
+
+      - name: Tests (root)
+        run: |
+          sudo env "PATH=$PATH" HOME=/root \
+            zig build test -Dapp=false --summary all \
+            --cache-dir "$RUNNER_TEMP/rootcache" --global-cache-dir "$RUNNER_TEMP/rootgcache"
+          sudo chown -R "$(id -u):$(id -g)" zig-out
+
+      - name: Profile known apps (make check)
+        working-directory: testing
+        run: make check SUDO="sudo env PATH=$PATH"
+
+      - name: Release build
+        run: |
+          zig build -Doptimize=ReleaseSafe --summary all
+          ./zig-out/bin/nusku-cli --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nusku-linux-x86_64
+          path: |
+            zig-out/bin/nusku-cli
+            zig-out/bin/nusku-app
+            zig-out/bin/nusku-web
+          if-no-files-found: error
