@@ -1,4 +1,4 @@
-# server
+# Server
 
 The server keeps what the agents report and turns it into profiles people can read. It holds
 the last windows of each target, builds a symbol table for every binary the agents send, and
@@ -56,6 +56,59 @@ kept running or not, as they end: whenever it starts a job or is asked about one
 
 A `Profile` is allocated in the arena you pass, and stays valid until you free it.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    C["control/<br/>Controller: the jobs"] --> SV["server/<br/>Server"]
+    SV --> N[naming]
+    SV --> W[windows]
+    SV --> SY[symbols]
+    SV --> PR[processes]
+    SV --> PB[probes]
+    N --> W
+    N --> SY
+    W --> OS[os]
+    SY --> OS
+    PR --> OS
+    PB --> OS
+```
+
+Each layer is a folder whose facade is `name/name.zig`. A layer imports only those below it,
+never one beside it.
+
+| Layer | What it gives |
+|---|---|
+| `os/` | a lock and a condition the server's threads share |
+| `windows/` | the reports of each target, a ring of the last windows per target, bounded in count and bytes |
+| `symbols/` | a symbol table per binary, built on its own thread from what the agent sent: `.symtab`/`.dynsym`, then DWARF for source lines and inlined calls |
+| `naming/` | a target's windows turned into a profile: each address placed in its file, named, and equal call paths merged |
+| `processes/` | the latest frame of every process |
+| `probes/` | each function probe's points |
+| `server/` | `Server`, which holds the layers above and gives the calls in the API |
+| `control/` | `Controller`: each job's agent on a thread, its events fed to the server |
+
+### Where names come from
+
+1. When a binary first appears in a stack, the agent offers it. The server answers whether
+   it already has it, by build ID.
+2. For a new binary, the agent sends its symbol and debug sections in chunks
+   (`symbols/upload.zig`).
+3. On the builder thread, `symbols/builder.zig` makes a `SymbolTable` from them. A stripped
+   binary's missing symbols and DWARF come from its debug file:
+   - the agent sends them with the binary, when the debug file is installed on the profiled
+     machine (under `/usr/lib/debug/.build-id/`). The server never reads its own disk: it may
+     not be that machine;
+   - otherwise from debuginfod, when `DEBUGINFOD_URLS` is set and `libdebuginfod` can be
+     loaded. That sends the binary's build ID to that server.
+4. `naming/` looks up every address: function, inlined calls, and source file and line.
+
+A profile asked for while a table is still being built shows those frames by module and
+offset. `names_generation` goes up when a table is added, so a client knows when to ask
+again.
+
+The static `nusku-cli` cannot load `libdebuginfod`, so it names what the binaries and the
+debug files the agent found hold. `nusku-app` and `nusku-web` can download debug symbols.
 
 ## Tests
 
