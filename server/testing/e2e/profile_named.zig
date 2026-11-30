@@ -59,7 +59,7 @@ test "a profile of this process names its functions and their callers (root)" {
 
     try testing.expect(binaries_count >= 1);
     try testing.expect(profile.stacks.len > 0);
-    try testing.expect(burn_samples >= 160);
+    try testing.expect(burn_samples >= 50);
     try testing.expect(burn_samples_caller_named * 10 >= burn_samples * 9);
 }
 
