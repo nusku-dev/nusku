@@ -1,4 +1,4 @@
-# agent
+# Agent
 
 The agent is the part of nusku that sits next to a process and measures it. It samples
 what the process runs on the CPU with eBPF, walks each sample's stack, and reports what it
@@ -71,7 +71,6 @@ Rules for callers:
 
 `testing/examples/server_feed.zig` is a whole, working use of `Run` on its own thread.
 
-
 ## Architecture
 
 ```mermaid
@@ -105,7 +104,7 @@ root (`run.zig`, `watch.zig`, `probe.zig`) put them together.
 | `unwind/` | the unwind tables the BPF program walks stacks with: DWARF CFI rows from `.eh_frame`, and Go's `pclntab`, which even stripped Go binaries keep |
 | `metrics/` | what is measured: the BPF programs, their loader, perf events on every CPU, the ring buffer, and one window of samples at a time |
 | `symbols/` | what the server needs to name addresses: each binary's symbol and DWARF sections; for a stripped one, those of its debug file under `/usr/lib/debug/.build-id/`, sent as they are, never parsed or decompressed; the vDSO's; the kernel's from `/proc/kallsyms` |
-| `processes/` | `/proc` read into one frame of every process and the machine's CPU, and one process's name and command line |
+| `processes/` | `/proc` read into one frame of every process and the machine's CPU |
 
 ### How a sample becomes a stack
 
