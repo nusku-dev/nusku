@@ -1,11 +1,31 @@
-/* A quiet, technical visual system that leaves the writing in charge. */
+/* Nusku's colours: the amber of the logo and the app, on zinc. */
 :root {
-  --vp-c-brand-1: #087f5b;
-  --vp-c-brand-2: #0ca678;
-  --vp-c-brand-3: #12b886;
-  --vp-c-brand-soft: rgba(12, 166, 120, 0.12);
-  --vp-font-family-base: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --vp-font-family-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --vp-c-brand-1: #b45309;
+  --vp-c-brand-2: #d97706;
+  --vp-c-brand-3: #f59e0b;
+  --vp-c-brand-soft: rgba(245, 158, 11, 0.14);
+  --vp-button-brand-bg: #f5a623;
+  --vp-button-brand-border: #f5a623;
+  --vp-button-brand-text: #3b2304;
+  --vp-button-brand-hover-bg: #ffb53d;
+  --vp-button-brand-hover-border: #ffb53d;
+  --vp-button-brand-hover-text: #3b2304;
+  --vp-font-family-base:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --vp-font-family-mono:
+    "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+.dark {
+  --vp-c-bg: #09090b;
+  --vp-c-bg-alt: #0f0f12;
+  --vp-c-bg-soft: #17171b;
+  --vp-c-divider: #26262b;
+  --vp-c-brand-1: #fbbf24;
+  --vp-c-brand-2: #f5a623;
+  --vp-c-brand-3: #d97706;
+  --vp-c-brand-soft: rgba(245, 166, 35, 0.14);
 }
 
 .VPNavBar {
@@ -21,16 +41,6 @@
 
 .VPNavBarTitle .logo {
   border-radius: 8px;
-}
-
-.VPButton.brand {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-1);
-}
-
-.VPButton.brand:hover {
-  border-color: #066649;
-  background: #066649;
 }
 
 .VPHomeHero {
@@ -104,7 +114,9 @@
   color: inherit;
   text-decoration: none;
   background: var(--vp-c-bg);
-  transition: border-color 0.16s ease, background 0.16s ease;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
 }
 
 .vp-doc a.collection-card,
