@@ -1,5 +1,5 @@
 ---
-date: 2026-11-25
+date: 2026-11-26
 ---
 
 # Ep37: The Kernel's Names in a Tenth of a Second
