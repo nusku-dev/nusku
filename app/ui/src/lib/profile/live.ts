@@ -180,10 +180,10 @@ function qualityAdd(engine: Engine, stack: Stack, delta: number) {
   for (const frame of stack.frames) {
     if (frame.kernel || !frame.module || frame.module === vdso) continue;
     const missingName = !frame.function;
-    if (!missingName && frame.file) continue;
     const key = `${missingName ? "n" : "l"}${frame.module}`;
     if (counted.has(key)) continue;
     counted.add(key);
+    if (!missingName && (frame.file || pltStub(frame.function))) continue;
     let gap = engine.gaps.get(frame.module);
     if (!gap) {
       gap = { module: frame.module, unnamed: 0, noLines: 0 };
@@ -192,6 +192,10 @@ function qualityAdd(engine: Engine, stack: Stack, delta: number) {
     if (missingName) gap.unnamed += delta;
     else gap.noLines += delta;
   }
+}
+
+function pltStub(name: string | null): boolean {
+  return !!name && (name.endsWith("@plt") || name === "[plt]");
 }
 
 function mark(engine: Engine, at: Cell, changed: Cell[][]) {

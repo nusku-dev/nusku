@@ -523,35 +523,39 @@ fn gaps_count(
     stack: server.SymbolStack,
 ) !void {
     var counted_names: [8][]const u8 = undefined;
-    var counted_lines: [8][]const u8 = undefined;
+    var lined: [8][]const u8 = undefined;
     var names_count: usize = 0;
-    var lines_count: usize = 0;
+    var lined_count: usize = 0;
     for (stack.frames) |frame| {
         if (frame.kernel) continue;
         const module = frame.module orelse continue;
         if (std.mem.eql(u8, module, "[vdso]")) continue;
-        const no_name = frame.function == null;
-        if (!no_name and frame.file != null) continue;
-        const counted = if (no_name)
-            counted_names[0..names_count]
-        else
-            counted_lines[0..lines_count];
-        if (seen_in(counted, module)) continue;
-        if (no_name and names_count < counted_names.len) {
-            counted_names[names_count] = module;
-            names_count += 1;
-        } else if (!no_name and lines_count < counted_lines.len) {
-            counted_lines[lines_count] = module;
-            lines_count += 1;
-        }
-        const entry = try gaps.getOrPut(arena, module);
-        if (!entry.found_existing) entry.value_ptr.* = .{ .module = module };
-        if (no_name) {
-            entry.value_ptr.unnamed += stack.samples;
-        } else {
+
+        if (frame.function) |function| {
+            if (seen_in(lined[0..lined_count], module)) continue;
+            if (lined_count < lined.len) {
+                lined[lined_count] = module;
+                lined_count += 1;
+            }
+            if (frame.file != null or plt_stub(function)) continue;
+            const entry = try gaps.getOrPut(arena, module);
+            if (!entry.found_existing) entry.value_ptr.* = .{ .module = module };
             entry.value_ptr.no_lines += stack.samples;
+        } else {
+            if (seen_in(counted_names[0..names_count], module)) continue;
+            if (names_count < counted_names.len) {
+                counted_names[names_count] = module;
+                names_count += 1;
+            }
+            const entry = try gaps.getOrPut(arena, module);
+            if (!entry.found_existing) entry.value_ptr.* = .{ .module = module };
+            entry.value_ptr.unnamed += stack.samples;
         }
     }
+}
+
+fn plt_stub(function: []const u8) bool {
+    return std.mem.endsWith(u8, function, "@plt") or std.mem.eql(u8, function, "[plt]");
 }
 
 fn seen_in(list: []const []const u8, module: []const u8) bool {
@@ -827,4 +831,23 @@ test "the live view: header and functions, drawn over the last view" {
     var up: [16]u8 = undefined;
     const expected = try std.fmt.bufPrint(&up, "\x1b[{d}F\x1b[J", .{first});
     try testing.expect(std.mem.startsWith(u8, out.written(), expected));
+}
+
+test "a binary lacks lines only where its innermost frame has none" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var lined = named("work");
+    lined.file = "app.c";
+    var stub = named("strcmp@plt");
+    stub.file = null;
+    const debug_built = [_]Frame{ lined, named("main"), named("_start") };
+    const in_stub = [_]Frame{ stub, lined, named("_start") };
+    const stripped = [_]Frame{ named("work"), named("_start") };
+    var gaps: std.StringArrayHashMapUnmanaged(Gap) = .empty;
+    try gaps_count(arena, &gaps, .{ .samples = 5, .frames = &debug_built, .complete = true });
+    try gaps_count(arena, &gaps, .{ .samples = 3, .frames = &in_stub, .complete = true });
+    try testing.expectEqual(@as(usize, 0), gaps.count());
+    try gaps_count(arena, &gaps, .{ .samples = 2, .frames = &stripped, .complete = true });
+    try testing.expectEqual(@as(u64, 2), gaps.get("/bin/app").?.no_lines);
 }
