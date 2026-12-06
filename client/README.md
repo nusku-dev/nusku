@@ -9,6 +9,7 @@ process, so a program that imports `client` is a whole profiler. When the server
 own one day, this is the module that will talk to it, and the front ends won't change.
 
 It also has what both front ends need around a profile:
+
 - saving runs to disk;
 - packing a profile for the wire.
 
@@ -46,39 +47,40 @@ const delta = try session.profile_get(arena, started.job, since);  // what chang
 _ = try session.profile_stop(started.job, user);
 ```
 
-| `Session` call | |
-|---|---|
-| `profile_start`, `profile_stop` | profile a running process (`pid`), or a program the agent launches (`program`: its `argv`, and `keep_running`). `Started` has the pid either way |
-| `profiles`, `profile_get`, `profile_range`, `profile_whole` | what is running, and each profile live, whole or for a time range |
-| `probe_start`, `probe_stop`, `probe_list`, `probe_get` | function probes |
-| `processes` | the latest frame of every process |
-| `user_leave(user)` | a front end went away: it is dropped from every profile, and a profile nobody is left watching stops |
+| `Session` call                                              |                                                                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `profile_start`, `profile_stop`                             | profile a running process (`pid`), or a program the agent launches (`program`: its `argv`, and `keep_running`). `Started` has the pid either way |
+| `profiles`, `profile_get`, `profile_range`, `profile_whole` | what is running (with each process's name and command, kept after it exits), and each profile live, whole or for a time range                    |
+| `probe_start`, `probe_stop`, `probe_list`, `probe_get`      | function probes                                                                                                                                  |
+| `processes`                                                 | the latest frame of every process                                                                                                                |
+| `user_leave(user)`                                          | a front end went away: it is dropped from every profile, and a profile nobody is left watching stops                                             |
 
 A `UserId` says who started each job, so one session can serve several windows or browser
 tabs.
 
 **Around a profile:**
 
-| | |
-|---|---|
-| `runs.Store` | saved runs: `open`, `save`, `list`, `info`, `profile`, `relabel`, `delete`. Each run is two files: a small `<id>.meta.json` for listing, and `<id>.profile.json`. Writes go to a temporary name and are renamed |
-| `runs.sudo_owner` | under `sudo`, the user who ran it: their home holds the runs, and they own the files |
-| `compact` | a profile packed for the wire and for saved runs: each string once, frames as indexes |
+|                   |                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runs.Store`      | saved runs: `open`, `save`, `list`, `info`, `profile`, `relabel`, `delete`. Each run is two files: a small `<id>.meta.json` for listing, and `<id>.profile.json`. Writes go to a temporary name and are renamed |
+| `runs.sudo_owner` | under `sudo`, the user who ran it: their home holds the runs, and they own the files                                                                                                                            |
+| `compact`         | a profile packed for the wire and for saved runs: each string once, frames as indexes                                                                                                                           |
 
 Saved runs live in `$NUSKU_RUNS_DIR`, else `$XDG_DATA_HOME/nusku/runs`, else
 `~/.local/share/nusku/runs`. The CLI and the app share them.
 
 ## Architecture
 
-| File | |
-|---|---|
-| `client.zig` | the facade: the only file front ends import |
-| `local.zig` | the server and its agents in this process, for the one-shot calls |
-| `session.zig` | the long-lived server and its jobs, with who started each |
+| File                |                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `client.zig`        | the facade: the only file front ends import                                                       |
+| `local.zig`         | the server and its agents in this process, for the one-shot calls                                 |
+| `session.zig`       | the long-lived server and its jobs, with who started each                                         |
 | `profile_cache.zig` | a live profile kept up to date one report at a time, instead of rebuilt each time it is asked for |
-| `probe_list.zig` | a session's function probes and how each ended |
-| `runs.zig` | saved runs on disk |
-| `compact.zig` | the packed profile format |
+| `proc_text.zig`     | a process's name and command line, read when its profile starts                                   |
+| `probe_list.zig`    | a session's function probes and how each ended                                                    |
+| `runs.zig`          | saved runs on disk                                                                                |
+| `compact.zig`       | the packed profile format                                                                         |
 
 ## Tests
 

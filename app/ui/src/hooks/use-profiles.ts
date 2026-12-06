@@ -168,9 +168,9 @@ function remember(
   let entry = memory.get(state.job);
   if (!entry) {
     entry = {
-      named: false,
-      name: "unknown",
-      command: "",
+      named: state.name !== "",
+      name: state.name || "unknown",
+      command: state.command,
       startedAt: now - state.elapsed_ms,
       built: "",
       windows: noWindows,

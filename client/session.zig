@@ -6,6 +6,7 @@ const protocol = @import("shared").protocol;
 const local = @import("local.zig");
 const profile_cache = @import("profile_cache.zig");
 const probes_file = @import("probe_list.zig");
+const proc_text = @import("proc_text.zig");
 
 const assert = std.debug.assert;
 const Server = server_lib.Server;
@@ -39,6 +40,8 @@ pub const Stopped = struct {
 pub const ProfileState = struct {
     job: JobId,
     pid: u32,
+    name: []const u8,
+    command: []const u8,
     running: bool,
     users: u32,
     elapsed_ms: u64,
@@ -72,6 +75,15 @@ const Entry = struct {
     users: [users_max]UserId = undefined,
     users_count: u32 = 0,
     cache: ?*ProfileCache = null,
+    name_buffer: [proc_text.name_max]u8 = undefined,
+    name_len: u8 = 0,
+    command_buffer: [proc_text.command_max]u8 = undefined,
+    command_len: u16 = 0,
+
+    fn describe(entry: *Entry) void {
+        entry.name_len = @intCast(proc_text.name(entry.pid, &entry.name_buffer).len);
+        entry.command_len = @intCast(proc_text.command(entry.pid, &entry.command_buffer).len);
+    }
 
     fn open(entry: *const Entry) bool {
         return entry.ended_ms == null;
@@ -173,6 +185,7 @@ pub const Session = struct {
             .pid = started.pid.?,
             .started_ms = local.monotonic_ms(),
         };
+        entry.describe();
         entry.user_add(user) catch unreachable;
         session.count += 1;
         return .{ .job = started.job, .pid = entry.pid, .joined = false };
@@ -299,6 +312,8 @@ pub const Session = struct {
             state.* = .{
                 .job = entry.job,
                 .pid = entry.pid,
+                .name = entry.name_buffer[0..entry.name_len],
+                .command = entry.command_buffer[0..entry.command_len],
                 .running = entry.open(),
                 .users = entry.users_count,
                 .elapsed_ms = (entry.ended_ms orelse now_ms) - entry.started_ms,

@@ -76,6 +76,8 @@ export interface CompactWire extends SummaryWire {
 export interface ProfileStateWire {
   job: number;
   pid: number;
+  name: string;
+  command: string;
   running: boolean;
   users: number;
   elapsed_ms: number;

@@ -2,6 +2,7 @@
 const server = @import("server");
 const local = @import("local.zig");
 const session = @import("session.zig");
+const proc_text = @import("proc_text.zig");
 
 pub const compact = @import("compact.zig");
 pub const store = @import("store_runs.zig");
@@ -33,5 +34,6 @@ test {
     _ = local;
     _ = session;
     _ = compact;
+    _ = proc_text;
     _ = @import("profile_cache.zig");
 }
