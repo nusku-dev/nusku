@@ -186,9 +186,14 @@ test "a binary deleted while it runs keeps its build ID, and still opens (root)"
     defer arena.deinit();
     const a = arena.allocator();
 
-    var path_buffer: [64]u8 = undefined;
+    var dir_buffer: [64]u8 = undefined;
+    var path_buffer: [80]u8 = undefined;
     const own = process.current_pid();
-    const copy = try std.fmt.bufPrintZ(&path_buffer, "/tmp/nusku-deleted-test-{d}", .{own});
+    const dir = try std.fmt.bufPrintZ(&dir_buffer, "/tmp/nusku-deleted-test-{d}", .{own});
+    if (std.c.mkdir(dir.ptr, 0o700) != 0) return error.TempDirFailed;
+    defer _ = std.c.rmdir(dir.ptr);
+    const copy = try std.fmt.bufPrintZ(&path_buffer, "{s}/sleep", .{dir});
+    defer _ = std.c.unlink(copy.ptr);
     const argv = [_:null]?[*:0]const u8{ "sleep", "30" };
     const pid = try child_process.copy_spawn("/bin/sleep", copy, &argv);
     defer child_process.child_reap(pid);

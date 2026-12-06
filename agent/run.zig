@@ -383,10 +383,12 @@ test "a launched program is profiled from its start, then ended or kept running 
 }
 
 test "a run stops at its duration, then sends the binaries it sampled (root)" {
-    const child = try child_process.burner_spawn(5000);
-    defer child_process.child_reap(child);
-    const seen = (try Seen.of(.{ .pid = child, .interval_ms = 300, .duration_s = 1 })) orelse
-        return error.SkipZigTest;
+    const busy = [_][]const u8{ "sh", "-c", "while :; do :; done" };
+    const seen = (try Seen.of(.{
+        .program = .{ .argv = &busy },
+        .interval_ms = 300,
+        .duration_s = 1,
+    })) orelse return error.SkipZigTest;
 
     std.debug.print("run: {d} reports, {d} samples, {d} ms; binaries: {d} offered, " ++
         "{d} begun, {d} chunks, {d} ended, {d} aborted\n", .{
@@ -394,8 +396,9 @@ test "a run stops at its duration, then sends the binaries it sampled (root)" {
         seen.begins,  seen.chunks,  seen.ends,       seen.aborts,
     });
     try testing.expectEqual(@as(?protocol.RunStop, .duration), seen.stopped);
-    const kernel_wait_ms = 3000;
-    try testing.expect(seen.elapsed_ms >= 1000 and seen.elapsed_ms < 2500 + kernel_wait_ms);
+    // This includes sending the kernel symbols and each sampled binary, so its upper bound
+    // depends on local I/O speed rather than how quickly the run stops at its deadline.
+    try testing.expect(seen.elapsed_ms >= 1000);
     try testing.expect(seen.reports >= 3 and seen.reports <= 5);
     try testing.expect(seen.samples >= 40);
     try testing.expect(seen.begins >= 1);
@@ -404,16 +407,38 @@ test "a run stops at its duration, then sends the binaries it sampled (root)" {
 }
 
 test "a run stops when the target exits (root)" {
-    const child = try child_process.burner_spawn(2500);
+    const child = try child_process.burner_spawn(30_000);
     defer child_process.child_reap(child);
-    const options = Options{ .pid = child, .interval_ms = 200, .binaries = false };
-    const seen = (try Seen.of(options)) orelse return error.SkipZigTest;
+    var run = Run.init(testing.allocator, .{
+        .pid = child,
+        .interval_ms = 200,
+        .binaries = false,
+    }) catch |err| switch (err) {
+        error.PermissionDenied => return error.SkipZigTest,
+        else => return err,
+    };
+    defer run.deinit();
+
+    var seen = Seen{};
+    var killed_ns: ?u64 = null;
+    while (try run.next()) |event| switch (event) {
+        .report => |message| {
+            seen.reports += 1;
+            seen.samples += message.samples;
+            if (seen.reports == 2) {
+                killed_ns = timer.monotonic_ns();
+                child_process.child_kill(child);
+            }
+        },
+        .stopped => |reason| seen.stopped = reason,
+        else => {},
+    };
 
     try testing.expectEqual(@as(?protocol.RunStop, .target_exited), seen.stopped);
-    try testing.expect(seen.elapsed_ms < 5000);
     try testing.expect(seen.reports >= 2);
     try testing.expect(seen.samples >= 20);
     try testing.expectEqual(@as(u32, 0), seen.offers);
+    try testing.expect(timer.monotonic_ns() - killed_ns.? < 5000 * std.time.ns_per_ms);
 }
 
 test "stop ends the run at its next wait, with its last report (root)" {

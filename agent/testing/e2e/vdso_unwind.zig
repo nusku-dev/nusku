@@ -15,7 +15,8 @@ test "stacks inside the vDSO keep their callers (needs root, skipped otherwise)"
 
     const clock_gettime = (try child_process.vdso_clock_gettime(testing.allocator)) orelse
         return error.SkipZigTest;
-    const child = try child_process.clock_reader_spawn(3000, clock_gettime);
+    // Let sampler setup finish even on a busy machine; the test kills the child after its window.
+    const child = try child_process.clock_reader_spawn(30_000, clock_gettime);
     defer child_process.child_reap(child);
 
     var target = try Target.init(testing.allocator, child);
