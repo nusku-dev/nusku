@@ -8,6 +8,14 @@ const vite_url = "http://127.0.0.1:5173/";
 const web_port_default = 80;
 
 pub fn main(init: std.process.Init) !u8 {
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (version_asked(args)) {
+        const name = if (build_options.web) "nusku-web" else "nusku-app";
+        var buffer: [64]u8 = undefined;
+        const line = std.fmt.bufPrint(&buffer, "{s} {s}\n", .{ name, build_options.version }) catch unreachable;
+        _ = std.os.linux.write(1, line.ptr, line.len);
+        return 0;
+    }
     webui.setConfig(.multi_client, true);
     const window = webui.newWindow();
     window.setSize(1280, 800);
@@ -23,7 +31,6 @@ pub fn main(init: std.process.Init) !u8 {
     }
     stop_signals_catch();
     if (build_options.web) {
-        const args = try init.minimal.args.toSlice(init.arena.allocator());
         serve(window, args) catch return 1;
     } else if (try open(window)) {
         while (webui.waitAsync() and !stopping.load(.acquire)) pause();
@@ -79,7 +86,7 @@ const Settings = struct { port: u16, public: bool };
 
 fn serve(window: webui, args: []const [:0]const u8) !void {
     const settings = settings_read(args) catch {
-        std.debug.print("usage: nusku-web [--port N] [--public]\n", .{});
+        std.debug.print("usage: nusku-web [--port N] [--public] [--version]\n", .{});
         return error.InvalidUsage;
     };
     if (!build_options.dev) window.setPort(settings.port) catch return port_fail(settings.port);
@@ -125,7 +132,22 @@ fn settings_read(args: []const [:0]const u8) !Settings {
     return settings;
 }
 
+fn version_asked(args: []const [:0]const u8) bool {
+    if (args.len < 2) return false;
+    for (args[1..]) |arg| {
+        if (std.mem.eql(u8, arg, "--version") or std.mem.eql(u8, arg, "-v")) return true;
+    }
+    return false;
+}
+
 test {
     _ = api;
     _ = static;
+}
+
+test "--version or -v anywhere asks for the version, and nothing else does" {
+    try std.testing.expect(version_asked(&.{ "nusku-app", "--version" }));
+    try std.testing.expect(version_asked(&.{ "nusku-web", "--port", "8080", "-v" }));
+    try std.testing.expect(!version_asked(&.{"nusku-app"}));
+    try std.testing.expect(!version_asked(&.{ "nusku-web", "--port", "8080" }));
 }

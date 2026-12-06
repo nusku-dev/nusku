@@ -99,7 +99,12 @@ fn core_add(
     };
 }
 
+const version: []const u8 = @import("build.zig.zon").version;
+
 fn cli_add(b: *std.Build, core: Core, test_step: *std.Build.Step) void {
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", version);
+
     const exe = b.addExecutable(.{
         .name = "nusku-cli",
         .root_module = b.createModule(.{
@@ -112,6 +117,7 @@ fn cli_add(b: *std.Build, core: Core, test_step: *std.Build.Step) void {
                 .{ .name = "server", .module = core.server },
                 .{ .name = "shared", .module = core.shared },
                 .{ .name = "client", .module = core.client },
+                .{ .name = "build_options", .module = options.createModule() },
             },
         }),
     });
@@ -149,6 +155,7 @@ fn app_add(
         options.addOption(bool, "dev", dev);
         options.addOption(bool, "web", web);
         options.addOption(u16, "dev_port", dev_port);
+        options.addOption([]const u8, "version", version);
         const exe = b.addExecutable(.{
             .name = name,
             .root_module = b.createModule(.{

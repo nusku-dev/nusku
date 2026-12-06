@@ -32,7 +32,7 @@ pub fn main(init: std.process.Init) u8 {
         .stderr = &err.interface,
         .stdout = &out.interface,
         .env = cli.EnvLookup.fromMap(init.environ_map),
-        .version = "0.1.0",
+        .version = @import("build_options").version,
     });
 }
 
